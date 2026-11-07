@@ -559,8 +559,8 @@ async function printImage(panelElement, contentElement, titleValue) {
       .vertical-content { justify-content: ${horiAlign}; }
       .opacity-controls { display: none !important; }
       .bg-sheet { display: none !important; }
-      .print-content { transform: none !important; }
-      .fit-wrap { transform: none !important; }
+      .print-content { transform: none !important; margin: 0 auto !important; }
+      .fit-wrap { transform: none !important; height: 100vh !important; }
       body { ${printBgStyle} }
       @page { size: ${paperSize}; margin: ${paperMargin}; }
     }

@@ -407,6 +407,28 @@ async function printImage(panelElement, contentElement, titleValue) {
     const bgHistoryJson = JSON.stringify(bgHistory);
     const bgHistorySize = syncResult.bgHistorySize || 5;  // 随机背景不重复个数（历史栈容量）
     
+    // 读取「弹」复选框：选中则预览页打开后自动弹出系统打印窗口
+    const autoPrintEl = document.getElementById('fj-auto-print');
+    const autoPrint = autoPrintEl ? autoPrintEl.checked : false;
+
+    // 预览页脚本的配置：内联脚本在扩展页 CSP 下会被拦截，脚本统一放到 preview.js 里读取
+    const previewConfig = {
+      bgOpacity,
+      fontSize,
+      titleFontSize,
+      subtitleFontSize,
+      epiFontSize,
+      bgHistory,
+      lastBgIdx,
+      bgTotal,
+      bgHistorySize,
+      imageBase: chrome.runtime.getURL('image/'),
+      bgImageUrl,
+      paperSize,
+      autoPrint,
+    };
+    const previewConfigJson = JSON.stringify(previewConfig).replace(/</g, '\\u003c');
+
     // 构建 HTML 内容
     const htmlContent = `<!DOCTYPE html>
 <html>
@@ -593,294 +615,21 @@ async function printImage(panelElement, contentElement, titleValue) {
     </div>
     <div class="bg-sheet" id="bg-sheet"></div>
   </div>
-  <script>
-    (function() {
-      var contentDiv = document.getElementById('print-content');
-      var valueDisplay = document.getElementById('opacity-value-display');
-      // 直接存储当前透明度值
-      var currentOpacity = ${bgOpacity} || 0.7;
-      // 字体大小设置
-      var vContent = document.getElementById('vertical-content');
-      var fontsizeDisplay = document.getElementById('fontsize-value-display');
-      var title = document.getElementById('title');
-      var subtitle = document.getElementById('subtitle');
-      var epigraphs = document.querySelectorAll('.vertical-paragraph.epigraph');
-      var newFontSize = '${fontSize}' || '14pt';
-      var newTitleFontSize = '${titleFontSize}' || '14pt';
-      var newSubtitleFontSize = '${subtitleFontSize}' || '12pt';
-      var newEpiFontSize = '${epiFontSize}' || '10pt';
-
-      // ===== 随机背景图去重：避免与最近用过的图/当前图重复 =====
-      var bgHistory = ${bgHistoryJson};   // 最近用过的背景图序号（继承自主页面记忆）
-      var lastBgIdx = ${lastBgIdx};       // 当前显示的背景图序号
-      function getRandomBackgroundImage() {
-        // 排除当前图与最近用过的图
-        var banned = bgHistory.slice();
-        if (lastBgIdx > 0) banned.push(lastBgIdx);
-        var candidates = [];
-        for (var i = 1; i <= ${bgTotal}; i++) {
-          if (banned.indexOf(i) === -1) candidates.push(i);
-        }
-        if (candidates.length === 0) {
-          for (var k = 1; k <= ${bgTotal}; k++) { if (k !== lastBgIdx) candidates.push(k); }
-        }
-        var randomNum = candidates[Math.floor(Math.random() * candidates.length)];
-        lastBgIdx = randomNum;
-        // 补零成两位数（01-N）
-        var imgName = randomNum.toString().padStart(2, '0') + '.jpg';
-        // 返回背景图URL（根据实际路径调整）
-        return '${chrome.runtime.getURL('image/')}' + imgName;
-      }
-      
-      // 更新背景图
-      function updateBackgroundImage() {
-        var newBgUrl = getRandomBackgroundImage();
-        pushNewBackground(newBgUrl);
-        // 把新选中的背景图序号回传给主页面，写入去重记忆
-        if (window.opener) {
-          try {
-            window.opener.postMessage({ type: 'yaji-bg-used', index: lastBgIdx }, '*');
-          } catch (e) {}
-        }
-        console.log('已更换背景图:', newBgUrl);
-      }
-      
-      // 更新透明度
-      function updateOpacity() {
-        if (contentDiv) {
-          // 直接设置内联样式，覆盖 CSS 类
-          contentDiv.style.background = 'rgba(255, 255, 255, ' + currentOpacity + ')';
-          console.log('设置透明度:', currentOpacity);
-        }
-        if (valueDisplay) {
-          valueDisplay.textContent = Math.round(currentOpacity * 100) + '%';
-        }
-      }
-
-      // 更新字体大小
-      function updateFontsize() {
-        if (vContent) {
-          vContent.style.fontSize = newFontSize;
-          if (title) {
-            title.style.fontSize = newTitleFontSize;
-          }
-          if (subtitle) {
-            subtitle.style.fontSize = newSubtitleFontSize;
-          }
-          epigraphs.forEach(el => {
-            el.style.fontSize = newEpiFontSize;
-          });
-          console.log("sizes:", newFontSize, newTitleFontSize, newSubtitleFontSize, newEpiFontSize);
-        }
-        if (fontsizeDisplay) {
-          fontsizeDisplay.textContent = newFontSize;
-        }
-      }
-      
-      // 绑定按钮事件
-      var plusBtn = document.getElementById('opacity-plus');
-      var minusBtn = document.getElementById('opacity-minus');
-      var randomBgBtn = document.getElementById('random-bg-btn');
-      var plusFzBtn = document.getElementById('fontsize-plus');
-      var minusFzBtn = document.getElementById('fontsize-minus');
-      var vAlignCenter = document.getElementById('valign-center');
-      var printBtn = document.getElementById('print-btn');
-      
-      if (plusBtn) {
-        plusBtn.onclick = function() {
-          currentOpacity = Math.min(1.0, currentOpacity + 0.05);
-          updateOpacity();
-        };
-      }
-      
-      if (minusBtn) {
-        minusBtn.onclick = function() {
-          currentOpacity = Math.max(0.3, currentOpacity - 0.05);
-          updateOpacity();
-        };
-      }
-      
-      // 绑定随机背景图按钮事件
-      if (randomBgBtn) {
-        randomBgBtn.onclick = function() {
-          updateBackgroundImage();
-        };
-      }
-
-      // 字体大小调整
-      if (plusFzBtn) {
-        plusFzBtn.onclick = function() {
-          newFontSize = (parseInt(newFontSize) + 1) + 'pt';
-          newTitleFontSize = (parseInt(newTitleFontSize) + 1) + 'pt';
-          newSubtitleFontSize = (parseInt(newSubtitleFontSize) + 1) + 'pt';
-          newEpiFontSize = (parseInt(newEpiFontSize) + 1) + 'pt';
-          updateFontsize();
-        }
-      }
-      if (minusFzBtn) {
-        minusFzBtn.onclick = function() {
-          newFontSize = (parseInt(newFontSize) - 1) + 'pt';
-          newTitleFontSize = (parseInt(newTitleFontSize) - 1) + 'pt';
-          newSubtitleFontSize = (parseInt(newSubtitleFontSize) - 1) + 'pt';
-          newEpiFontSize = (parseInt(newEpiFontSize) - 1) + 'pt';
-          updateFontsize();
-        }
-      }
-
-      // 文字垂直居中
-      if (vAlignCenter) {
-        vAlignCenter.onclick = function() {
-          if (vContent) {
-            vContent.style.alignItems = 'center';
-          }
-        }
-      }
-
-      // 打印（打印时背景铺满页面由 @media print 规则处理，此处保持缩放态）
-      if (printBtn) {
-        printBtn.onclick = function() {
-          window.print();
-        }
-      }
-
-      // ===== 背景图缩放到页面尺寸（A4/A5/手机） =====
-      var bgImageUrl = '${bgImageUrl}';
-      var bgFitBtn = document.getElementById('bg-fit-btn');
-      var bgSheet = document.getElementById('bg-sheet');
-      var fitWrap = document.getElementById('fit-wrap');
-      var bodyEl = document.body;
-      var bgFitted = false;
-      function getSheetSize() {
-        var s = '${paperSize}';
-        if (s.indexOf('A4') === 0) {
-          return s.indexOf('landscape') > -1 ? { w: '297mm', h: '210mm' } : { w: '210mm', h: '297mm' };
-        } else if (s.indexOf('A5') === 0) {
-          return s.indexOf('landscape') > -1 ? { w: '210mm', h: '148mm' } : { w: '148mm', h: '210mm' };
-        } else {
-          return { w: '70mm', h: '120mm' }; // 手机
-        }
-      }
-      // 仅 A4 时做高度适配
-      function isA4() {
-        var s = '${paperSize}';
-        return s.indexOf('A4') === 0;
-      }
-      function applyFit(fitted) {
-        if (fitted) {
-          var size = getSheetSize();
-          bgSheet.style.width = size.w;
-          bgSheet.style.height = size.h;
-          if (bgImageUrl) {
-            bgSheet.style.backgroundImage = "url('" + bgImageUrl + "')";
-          } else {
-            bgSheet.style.backgroundColor = 'white';
-          }
-          bgSheet.style.display = 'block';
-          bodyEl.style.backgroundImage = 'none';
-          bodyEl.style.backgroundColor = '#9aa3af';
-          if (contentDiv) { contentDiv.style.position = 'relative'; contentDiv.style.zIndex = '2'; }
-          // 容器高度撑到纸张高度，使纸张在容器内占满、内容在纸上居中
-          if (fitWrap) fitWrap.style.height = size.h;
-          // 仅 A4 时把页面高度缩放到视口高度，并对齐到顶部；A5/手机保持 100%
-          var zoom = 1;
-          if (isA4()) {
-            zoom = window.innerHeight / fitWrap.offsetHeight;
-          }
-          if (fitWrap) {
-            fitWrap.style.transform = zoom === 1 ? '' : 'scale(' + zoom + ')';
-            fitWrap.style.transformOrigin = 'top center';
-          }
-          bodyEl.style.alignItems = zoom === 1 ? '' : 'flex-start';
-          bgFitBtn.style.color = '#ffd700';
-        } else {
-          bgSheet.style.display = 'none';
-          bgSheet.style.backgroundImage = '';
-          bgSheet.style.backgroundColor = '';
-          bodyEl.style.backgroundImage = bgImageUrl ? "url('" + bgImageUrl + "')" : 'none';
-          bodyEl.style.backgroundColor = '';
-          if (contentDiv) { contentDiv.style.position = ''; contentDiv.style.zIndex = ''; }
-          if (fitWrap) {
-            fitWrap.style.height = '';
-            fitWrap.style.transform = '';
-            fitWrap.style.transformOrigin = '';
-          }
-          bodyEl.style.alignItems = '';
-          bgFitBtn.style.color = '';
-        }
-      }
-      if (bgFitBtn) {
-        bgFitBtn.onclick = function() { bgFitted = !bgFitted; applyFit(bgFitted); };
-      }
-      // 默认以缩放态打开：背景图缩小到页面尺寸
-      bgFitted = true;
-      applyFit(true);
-
-      // 动态打印背景规则：跟随当前背景图，覆盖静态初始图，保证随机换背景后打印输出一致
-      var dynPrintStyle = document.createElement('style');
-      dynPrintStyle.id = 'dyn-print-bg';
-      dynPrintStyle.textContent = "@media print { body { background-image: url('" + bgImageUrl + "') !important; } }";
-      document.head.appendChild(dynPrintStyle);
-
-      // ===== 背景图历史回溯（最多5个），"上一个"按钮 =====
-      var bgStack = [bgImageUrl];  // 背景历史栈，第0位为初始背景
-      var bgIdx = 0;               // 当前背景在栈中的索引
-      var bgPrevBtn = document.getElementById('bg-prev-btn');
-
-      function applyBackgroundUrl(url) {
-        bgImageUrl = url;
-        if (bgSheet) bgSheet.style.backgroundImage = "url('" + url + "')";
-        if (!bgFitted) document.body.style.backgroundImage = "url('" + url + "')";
-        var dynS = document.getElementById('dyn-print-bg');
-        if (dynS) dynS.textContent = "@media print { body { background-image: url('" + url + "') !important; } }";
-        updatePrevBtn();
-      }
-      function updatePrevBtn() {
-        if (bgPrevBtn) bgPrevBtn.disabled = bgIdx <= 0;
-      }
-      function pushNewBackground(url) {
-        bgStack = bgStack.slice(0, bgIdx + 1);  // 丢弃当前之后的回溯分支
-        bgStack.push(url);
-        if (bgStack.length > ${bgHistorySize}) bgStack.shift(); // 最多保留 N 个
-        bgIdx = bgStack.length - 1;
-        applyBackgroundUrl(url);
-      }
-      if (bgPrevBtn) {
-        bgPrevBtn.onclick = function() {
-          if (bgIdx > 0) {
-            bgIdx--;
-            applyBackgroundUrl(bgStack[bgIdx]);
-          }
-        };
-      }
-      updatePrevBtn();
-
-      // 初始化
-      updateOpacity();
-    })();
-  <\/script>
+  <script id="yaji-preview-config" type="application/json">${previewConfigJson}</script>
+  <script src="${chrome.runtime.getURL('preview.js')}"></script>
 </body>
 </html>`;
     
-    // 创建 Blob URL 打开打印窗口
-    const blob = new Blob([htmlContent], { type: 'text/html' });
-    const blobUrl = URL.createObjectURL(blob);
-    const printWindow = window.open(blobUrl, '_blank');
-    
-    // 读取"弹"复选框：选中则进入打印页后自动弹出系统打印窗口，否则不弹
-    const autoPrintEl = document.getElementById('fj-auto-print');
-    const autoPrint = autoPrintEl ? autoPrintEl.checked : false;
-
-    if (printWindow) {
-      printWindow.onload = () => {
-        setTimeout(() => {
-          if (autoPrint) printWindow.print();
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-        }, 300);
-      };
-    } else {
+    // 预览页改为扩展页打开：blob 文档会继承内容脚本的 CSP，预览页里的脚本一律加载不了
+    try {
+      await chrome.storage.local.set({ yajiPreviewHtml: htmlContent });
+    } catch (e) {
+      console.error('预览页数据写入失败:', e);
       showToast('❌ 无法打开打印窗口', 1500);
+      return;
     }
-        
+    chrome.runtime.sendMessage({ action: 'OPEN_PREVIEW' });
+
     window.scrollTo(originalScrollX, originalScrollY);
     showToast('🖨️ 打印窗口已打开', 1500);
   } catch (error) {
@@ -2820,4 +2569,28 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
   return true;
 });
+
+// ===== 摘录页：由外部扩展（如「随机诗文」）投递后打开，直接渲染摘录浮层 =====
+async function initExcerptPage() {
+  let payload = null;
+  try {
+    const r = await chrome.storage.local.get(['yajiPendingExcerpt']);
+    payload = r.yajiPendingExcerpt || null;
+  } catch (e) { payload = null; }
+
+  if (!payload || !String(payload.text || '').trim()) {
+    document.body.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#b9b2a5;font-family:system-ui,sans-serif;font-size:15px;">还没有收到摘录内容，请回到「随机诗文」重新投递。</div>';
+    return;
+  }
+
+  showA5FloatingPanel(
+    String(payload.text),
+    String(payload.title || ''),
+    String(payload.subtitle || '')
+  );
+}
+
+if (location.protocol === 'chrome-extension:' && /\/excerpt\.html$/.test(location.pathname)) {
+  initExcerptPage();
+}
 

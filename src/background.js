@@ -56,9 +56,45 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
 });
 
+// 监听来自其他扩展（如「随机诗文」）的摘录投递
+const PENDING_EXCERPT_KEY = 'yajiPendingExcerpt';
+
+chrome.runtime.onMessageExternal.addListener((request, sender, sendResponse) => {
+  if (!request || request.type !== 'yaji-excerpt') return;
+
+  const item = request.item || {};
+  const text = String(item.text || '').trim();
+  if (!text) {
+    sendResponse({ success: false, error: 'empty' });
+    return true;
+  }
+
+  const payload = {
+    title: String(item.title || '').trim(),
+    subtitle: String(item.subtitle || '').trim(),
+    text,
+    ts: Date.now()
+  };
+
+  chrome.storage.local.set({ [PENDING_EXCERPT_KEY]: payload }, () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('excerpt.html') })
+      .then(t => sendResponse({ success: true, tabId: t && t.id }))
+      .catch(e => sendResponse({ success: false, error: String((e && e.message) || e) }));
+  });
+  return true;   // 异步响应，保持通道
+});
+
 // 监听来自 content script 的截图请求
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log('[Background] 收到消息:', request);
+
+  // 打印预览页：内容脚本没有 chrome.tabs，由后台开页
+  if (request.action === 'OPEN_PREVIEW') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('preview.html') })
+      .then(t => sendResponse({ success: true, tabId: t && t.id }))
+      .catch(e => sendResponse({ success: false, error: String((e && e.message) || e) }));
+    return true;
+  }
   
   if (request.action === 'CAPTURE_PANEL') {
     console.log('[Background] 开始截图...');

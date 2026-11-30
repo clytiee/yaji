@@ -3,7 +3,7 @@
   "name": "元素图文·雅集｜优雅的收藏诗词",
   "version": "1.0",
   "description": "点击插件图标进入选择模式，点击元素提取文字并在浮层中显示",
-  "permissions": ["activeTab", "scripting", "tabs", "contextMenus", "storage"],
+  "permissions": ["activeTab", "scripting", "tabs", "contextMenus", "storage", "unlimitedStorage"],
   "host_permissions": ["<all_urls>"],
   "action": {
     "default_title": "选择元素提取文字"
@@ -18,5 +18,8 @@
   "web_accessible_resources": [{
     "resources": ["image/*"],
     "matches": ["<all_urls>"]
-  }]
+  }],
+  "externally_connectable": {
+    "ids": ["jahmpoccmmjacidiclhccobjbejkpbkh"]
+  }
 }

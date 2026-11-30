@@ -17,6 +17,12 @@
 # 字体下载
 请自行查找、下载、安装“方正金陵”字体，以获得最佳效果。
 
+# 摘录：与「随机诗文」联动
+在「随机诗文」的诗文页点摘录按钮，整首（标题、朝代·作者、正文）会投递给雅集，新开「摘录」页并直接渲染成浮层卡片，可截图、可打印。
+
+- 雅集侧：`manifest.json` 的 `externally_connectable` 已列入「随机诗文」的扩展 ID；接收逻辑在 `background.js` 的 `onMessageExternal`，落盘到 `storage.local` 的 `yajiPendingExcerpt` 后打开 `excerpt.html`。
+- 「随机诗文」侧：设置页「摘录」一节填写雅集的 32 位扩展 ID（加载未打包扩展时 ID 因机器而异）。
+
 # 插件功能
 以下为打印时的样子：
 ## 背景图1
